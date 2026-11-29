@@ -117,6 +117,14 @@ def toggle_slot_alert(slot_id):
             slot["alertEnabled"] = not slot["alertEnabled"]
             return jsonify(slot), 200
     return jsonify({"error": "Slot not found"}), 404
+@app.route("/api/timetable/<int:slot_id>", methods=["DELETE"])
+def delete_timetable_slot(slot_id):
+    global timetable
+    initial_len = len(timetable)
+    timetable = [slot for slot in timetable if slot["id"] != slot_id]
+    if len(timetable) == initial_len:
+        return jsonify({"error": "Slot not found"}), 404
+    return jsonify({"message": "Slot deleted"}), 200
 
 
 if __name__ == "__main__":

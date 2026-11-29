@@ -237,7 +237,7 @@
             <p class="font-semibold text-slate-800 mt-0.5">${slot.subject}</p>
           </td>
           <td class="px-6 py-4 text-slate-600 font-medium">${slot.room}</td>
-          <td class="px-6 py-4 text-right">
+          <td class="px-6 py-4 text-right space-x-2">
             <button onclick="toggleSlotAlert(${slot.id})" class="px-3 py-1 rounded-full text-xs font-bold transition ${
               slot.alertEnabled
                 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
@@ -245,6 +245,9 @@
             }">
               <i class="fa-solid ${slot.alertEnabled ? 'fa-bell' : 'fa-bell-slash'} mr-1"></i>
               ${slot.alertEnabled ? 'Alert ON' : 'Muted'}
+            </button>
+            <button onclick="deleteSlot(${slot.id})" title="Delete Class" class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 hover:bg-rose-200 transition">
+              <i class="fa-solid fa-trash"></i>
             </button>
           </td>
         </tr>
@@ -255,6 +258,11 @@
       await fetch(`/api/timetable/${id}/toggle`, { method: 'PATCH' });
       fetchTimetable();
     }
+
+    async function deleteSlot(id) {
+   await fetch(`/api/timetable/${id}`, { method: 'DELETE' });
+   fetchTimetable();
+ }
 
     document.getElementById('add-slot-form').addEventListener('submit', async (e) => {
       e.preventDefault();
