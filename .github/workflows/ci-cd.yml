@@ -1,0 +1,85 @@
+name: CI/CD Pipeline - Build, Push to GHCR & Deploy to EC2
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Lowercase repository owner for GHCR image names
+        id: prep
+        run: echo "OWNER_LC=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Frontend Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ steps.prep.outputs.OWNER_LC }}/timetable-frontend:latest
+
+      - name: Build and push Backend Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ steps.prep.outputs.OWNER_LC }}/timetable-backend:latest
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Lowercase repository owner
+        id: prep
+        run: echo "OWNER_LC=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Deploy containers on AWS EC2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            docker pull ghcr.io/${{ steps.prep.outputs.OWNER_LC }}/timetable-frontend:latest
+            docker pull ghcr.io/${{ steps.prep.outputs.OWNER_LC }}/timetable-backend:latest
+
+            docker network create timetable-net || true
+
+            docker stop frontend-app backend-app || true
+            docker rm frontend-app backend-app || true
+
+            docker run -d \
+              --name backend-app \
+              --network timetable-net \
+              --restart always \
+              -p 5000:5000 \
+              ghcr.io/${{ steps.prep.outputs.OWNER_LC }}/timetable-backend:latest
+
+            docker run -d \
+              --name frontend-app \
+              --network timetable-net \
+              --restart always \
+              -p 80:80 \
+              ghcr.io/${{ steps.prep.outputs.OWNER_LC }}/timetable-frontend:latest
