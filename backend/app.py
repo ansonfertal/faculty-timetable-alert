@@ -9,7 +9,7 @@ app = Flask(__name__)
 CORS(app)
 
 # Replace with your unique ntfy topic name from the mobile app
-NTFY_TOPIC = "aisat-faculty-alert-9821"
+NTFY_TOPIC = "aisat-faculty-alert-2416"
 IST = timezone(timedelta(hours=5, minutes=30))
 sent_alerts_today = set()
 
