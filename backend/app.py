@@ -1,10 +1,19 @@
+import threading
+import time
+from datetime import datetime, timezone, timedelta
+import requests
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 app = Flask(__name__)
 CORS(app)
 
-# In-memory sample timetable data matching frontend schema
+# Replace with your unique ntfy topic name from the mobile app
+NTFY_TOPIC = "aisat-faculty-alert-9821"
+IST = timezone(timedelta(hours=5, minutes=30))
+sent_alerts_today = set()
+
+# In-memory sample timetable data
 timetable = [
     {
         "id": 1,
@@ -66,17 +75,55 @@ timetable = [
         "room": "S5 CSE-B",
         "alertEnabled": False,
     },
-    {
-        "id": 7,
-        "day": "Saturday",
-        "startTime": "18:00",
-        "period": "Evening Slot",
-        "courseCode": "DEV401",
-        "subject": "DevOps & Containerization Workshop",
-        "room": "Seminar Hall",
-        "alertEnabled": True,
-    },
 ]
+
+
+def send_mobile_notification(title, message):
+    try:
+        requests.post(
+            f"https://ntfy.sh/{NTFY_TOPIC}",
+            data=message.encode("utf-8"),
+            headers={
+                "Title": title,
+                "Priority": "high",
+                "Tags": "bell,books",
+            },
+            timeout=5,
+        )
+    except Exception as e:
+        print(f"Mobile notification failed: {e}")
+
+
+def background_alert_worker():
+    while True:
+        now = datetime.now(IST)
+        today_name = now.strftime("%A")
+        date_key = now.strftime("%Y-%m-%d")
+        current_minutes = now.hour * 60 + now.minute
+
+        for slot in timetable:
+            if not slot.get("alertEnabled"):
+                continue
+            if slot["day"].lower() != today_name.lower():
+                continue
+
+            hh, mm = map(int, slot["startTime"].split(":"))
+            start_minutes = hh * 60 + mm
+            diff = start_minutes - current_minutes
+            alert_id = f"{date_key}-{slot['id']}"
+
+            # Trigger push alert between 0 and 5 minutes before class
+            if 0 <= diff <= 5 and alert_id not in sent_alerts_today:
+                sent_alerts_today.add(alert_id)
+                send_mobile_notification(
+                    f"Class in {diff} min: {slot['courseCode']}",
+                    f"{slot['subject']} starts at {slot['startTime']} in {slot['room']}.",
+                )
+        time.sleep(30)
+
+
+# Start background alert checker automatically when the container starts
+threading.Thread(target=background_alert_worker, daemon=True).start()
 
 
 @app.route("/api/health", methods=["GET"])
@@ -117,6 +164,8 @@ def toggle_slot_alert(slot_id):
             slot["alertEnabled"] = not slot["alertEnabled"]
             return jsonify(slot), 200
     return jsonify({"error": "Slot not found"}), 404
+
+
 @app.route("/api/timetable/<int:slot_id>", methods=["DELETE"])
 def delete_timetable_slot(slot_id):
     global timetable
@@ -125,6 +174,15 @@ def delete_timetable_slot(slot_id):
     if len(timetable) == initial_len:
         return jsonify({"error": "Slot not found"}), 404
     return jsonify({"message": "Slot deleted"}), 200
+
+
+@app.route("/api/test-mobile-alert", methods=["POST"])
+def test_mobile_alert():
+    send_mobile_notification(
+        "Test Class Alert: OECST613",
+        "Mobile push notifications from your AWS EC2 container are working!",
+    )
+    return jsonify({"status": "sent"}), 200
 
 
 if __name__ == "__main__":
