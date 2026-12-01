@@ -146,6 +146,7 @@
     let allSlots = [];
     let selectedDay = 'All';
     let triggeredAlertIds = new Set();
+    let alertBeepInterval = null;
 
     // Play a pleasant 2-tone Web Audio chime without external MP3 files
     function playChime() {
@@ -168,15 +169,23 @@
     }
 
     function showAlert(title, message) {
-      document.getElementById('alert-title').textContent = title;
-      document.getElementById('alert-message').textContent = message;
-      document.getElementById('alert-banner').classList.remove('hidden');
-      playChime();
-    }
+  document.getElementById('alert-title').textContent = title;
+  document.getElementById('alert-message').textContent = message;
+  document.getElementById('alert-banner').classList.remove('hidden');
+
+  // Play immediately, then repeat every 3 seconds until dismissed
+  playChime();
+  if (alertBeepInterval) clearInterval(alertBeepInterval);
+  alertBeepInterval = setInterval(playChime, 2000);
+}
 
     function dismissAlert() {
-      document.getElementById('alert-banner').classList.add('hidden');
-    }
+  document.getElementById('alert-banner').classList.add('hidden');
+  if (alertBeepInterval) {
+    clearInterval(alertBeepInterval);
+    alertBeepInterval = null;
+  }
+}
 
     function simulateAlert() {
       const sample = allSlots[0] || { courseCode: 'OECST613', subject: 'Foundations of Cryptography', room: 'S6 CSE-A', startTime: '09:00' };
